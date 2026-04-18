@@ -1,5 +1,6 @@
 package com.example.hamburgueriaz
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -45,15 +46,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import com.example.hamburgueriaz.ui.theme.HamburgueriaZTheme
 import kotlin.math.max
 
-private const val PRECO_BASE_HAMBURGUER = 18.0
-private const val PRECO_BACON = 2.5
+private const val PRECO_BASE_HAMBURGUER = 20.0
+private const val PRECO_BACON = 2.0
 private const val PRECO_QUEIJO = 2.0
 private const val PRECO_ONION_RINGS = 3.0
 
@@ -70,6 +73,58 @@ fun estiloTextoSecao(color: Color = Color.White) =
         color = color
     )
 
+// Função para calcular o preço total
+fun calcularPrecoTotal(
+    quantidade: Int,
+    temBacon: Boolean,
+    temQueijo: Boolean,
+    temOnionRings: Boolean
+): Double {
+    val precoAdicionais = (if (temBacon) PRECO_BACON else 0.0) +
+            (if (temQueijo) PRECO_QUEIJO else 0.0) +
+            (if (temOnionRings) PRECO_ONION_RINGS else 0.0)
+
+    val precoUnitario = PRECO_BASE_HAMBURGUER + precoAdicionais
+    return precoUnitario * quantidade
+}
+
+// Função para gerar o resumo do pedido
+fun gerarResumoPedido(
+    nome: String,
+    temBacon: Boolean,
+    temQueijo: Boolean,
+    temOnionRings: Boolean,
+    quantidade: Int,
+    precoTotal: Double
+): String {
+    return buildString {
+        append("$nome\n")
+        append("Tem Bacon? ${if (temBacon) "Sim" else "Não"}\n")
+        append("Tem Queijo? ${if (temQueijo) "Sim" else "Não"}\n")
+        append("Tem Onion Rings? ${if (temOnionRings) "Sim" else "Não"}\n")
+        append("Quantidade: $quantidade\n")
+        append("Preço final: R$ %.2f".format(precoTotal))
+    }
+}
+
+// Função para enviar o pedido por e-mail usando Intent
+fun enviarPedidoEmail(
+    context: MainActivity,
+    nome: String,
+    resumoPedido: String
+) {
+    val assunto = "Pedido de $nome"
+
+    val intent = Intent().apply {
+        action = Intent.ACTION_SENDTO
+        data = "mailto:".toUri()
+        putExtra(Intent.EXTRA_SUBJECT, assunto)
+        putExtra(Intent.EXTRA_TEXT, resumoPedido)
+    }
+
+    context.startActivity(Intent.createChooser(intent, "Enviar pedido por e-mail"))
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,6 +140,8 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PedidoScreen(modifier: Modifier = Modifier) {
+    val activity = (LocalContext.current as? MainActivity)
+
     var nome by remember { mutableStateOf("") }
 
     var baconSelecionado by remember { mutableStateOf(false) }
@@ -92,6 +149,7 @@ fun PedidoScreen(modifier: Modifier = Modifier) {
     var onionSelecionado by remember { mutableStateOf(false) }
 
     var quantidade by remember { mutableIntStateOf(0) }
+    var resumoPedido by remember { mutableStateOf("") }
 
     val precoAdicionais =
         (if (baconSelecionado) PRECO_BACON else 0.0) +
@@ -290,7 +348,27 @@ fun PedidoScreen(modifier: Modifier = Modifier) {
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Button(
-                        onClick = { /* próxima etapa */ },
+                        onClick = {
+                            val total = calcularPrecoTotal(
+                                quantidade,
+                                baconSelecionado,
+                                queijoSelecionado,
+                                onionSelecionado
+                            )
+                            resumoPedido = gerarResumoPedido(
+                                nome,
+                                baconSelecionado,
+                                queijoSelecionado,
+                                onionSelecionado,
+                                quantidade,
+                                total
+                            )
+
+                            // Enviar pedido por e-mail
+                            if (activity != null) {
+                                enviarPedidoEmail(activity, nome, resumoPedido)
+                            }
+                        },
                         enabled = quantidade > 0 && nome.isNotBlank(),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -302,6 +380,24 @@ fun PedidoScreen(modifier: Modifier = Modifier) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("FAZER PEDIDO")
+                    }
+
+                    // Exibir resumo do pedido se disponível
+                    if (resumoPedido.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF2A2A2A)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = resumoPedido,
+                                modifier = Modifier.padding(12.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFFFCDD2),
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                            )
+                        }
                     }
                 }
             }
